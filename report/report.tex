@@ -1,0 +1,288 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{xcolor}
+
+\usepackage{iftex}
+\ifXeTeX
+    \usepackage{fontspec}
+    \setmainfont{TeX Gyre Termes}
+    \setsansfont{TeX Gyre Heros}
+    \setmonofont{TeX Gyre Cursor}
+\fi
+\usepackage[hidelinks]{hyperref}
+
+% Code listing style for optional appendix snippets.
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    captionpos=b,
+    tabsize=4
+}
+
+\begin{document}
+
+\title{Comparing A\textasteriskcentered{} Search and Greedy Best-First Search for Maze Navigation\\
+{\footnotesize CPE4221305 --- Introduction to Artificial Intelligence, Spring 2026\\
+Ankara Medipol University}
+}
+
+\author{\IEEEauthorblockN{Anas Bashir}
+\IEEEauthorblockA{\textit{School of Engineering and Natural Sciences}\\
+\textit{Ankara Medipol University}\\
+Ankara, Turkey\\
+Student ID: 64220072\\
+anas.bashir@std.ankaramedipol.edu.tr}
+}
+
+\maketitle
+
+\begin{abstract}
+\textit{Maze navigation} is a small but useful search problem. I model the maze as a two-dimensional grid containing walls, open cells, one start cell, and one goal cell. The agent can move up, right, down, or left, and each move costs one step. I compare A\textasteriskcentered{} Search and Greedy Best-First Search on this task. Both use Manhattan distance, but not in the same way: A\textasteriskcentered{} combines the cost already paid with the estimated cost still remaining, while Greedy Best-First Search only uses the estimated remaining distance. I implemented both algorithms in Python and tested them on four mazes: easy, medium, hard, and trap. I recorded whether a path was found, the final path length, the number of expanded nodes, and runtime in milliseconds. Both algorithms solved all four mazes. A\textasteriskcentered{} always returned the shorter path. Greedy Best-First Search expanded fewer nodes and finished faster, but in the trap maze it produced a much longer route. For these mazes, A\textasteriskcentered{} is the better choice when path quality matters. Greedy Best-First Search is only preferable when reducing search effort matters more than getting the shortest path.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Artificial Intelligence, A\textasteriskcentered{} Search, Greedy Best-First Search, Heuristic Search, Maze Navigation
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:introduction}
+\IEEEPARstart{M}{aze} navigation is a useful way to study search algorithms because the problem is easy to visualize. The agent starts in one cell, checks the legal moves around it, and tries to reach the goal without crossing a wall. A person can often solve a small maze just by looking at it. A program cannot do that unless we give it a rule for which cell to examine next.
+
+This project focuses on \textit{informed search}, also called \textit{heuristic search}. I compare A\textasteriskcentered{} Search with Greedy Best-First Search on the same set of mazes. The research question is: \textit{how do A\textasteriskcentered{} Search and Greedy Best-First Search compare in path length, nodes expanded, and runtime when both use the Manhattan distance heuristic?} I answer this by implementing both algorithms, running them on four maze instances, and evaluating the outputs with the same metrics.
+
+\section{Related Work}
+\label{sec:related_work}
+Search methods are usually described as uninformed or informed. Uninformed methods, such as BFS (breadth-first search) and DFS (depth-first search), do not estimate where the goal might be. Informed methods use a heuristic function to rank states. Russell and Norvig present A\textasteriskcentered{} Search and Greedy Best-First Search as best-first search strategies that order the frontier using an evaluation function \cite{russell2022aima}. Hart, Nilsson, and Raphael introduced A\textasteriskcentered{} as a method for finding minimum-cost paths with heuristic guidance \cite{hart1968formal}.
+
+A\textasteriskcentered{} Search balances two values: the cost already paid to reach the current position and the estimated remaining cost to the goal. With an admissible and consistent heuristic, A\textasteriskcentered{} can return an optimal path for problems with non-negative costs \cite{hart1968formal,russell2022aima}. Greedy Best-First Search also uses a heuristic, but it only looks at the estimated remaining cost. It is more direct and less careful because it ignores how much cost has already been spent.
+
+Grid problems are common in search experiments because the states, actions, and costs can be checked directly. The AIMA Python repository provides course-related implementations and examples for many algorithms from \textit{Artificial Intelligence: A Modern Approach} \cite{aima-python}. My project uses a smaller maze environment with custom test cases so the difference between path quality and search effort is easy to measure.
+
+\section{Problem Formulation}
+\label{sec:problem}
+
+\subsection{Formal Problem Definition}
+\label{subsec:formal_problem}
+The maze task is defined as a search problem:
+\begin{itemize}
+    \item \textbf{State space:} all open grid cells, represented as row and column coordinates.
+    \item \textbf{Initial state:} the cell marked with \texttt{S}.
+    \item \textbf{Goal state:} the cell marked with \texttt{G}.
+    \item \textbf{Actions:} moving up, right, down, or left.
+    \item \textbf{Transition model:} a move returns the neighboring cell if it stays inside the maze and does not enter a wall.
+    \item \textbf{Goal test:} the current position equals the goal position.
+    \item \textbf{Path cost:} each valid move has unit cost, so path length is the number of moves from start to goal.
+\end{itemize}
+
+\subsection{Environment Description}
+\label{subsec:environment}
+Each maze is stored as a plain text grid. The symbols are:
+\begin{itemize}
+    \item \texttt{S}: start position
+    \item \texttt{G}: goal position
+    \item \texttt{\#}: wall
+    \item \texttt{.}: open cell
+\end{itemize}
+The maze loader checks that the grid is not empty, all rows have the same width, all symbols are valid, and the file contains exactly one start and one goal.
+
+The environment in this experiment is \textit{deterministic}: every valid move has a fixed result. It is also fully \textit{observable} because the search algorithm receives the full maze layout. Movement is limited to four directions, so diagonal moves are not allowed. For that reason, Manhattan distance matches the movement rule better than a straight-line distance measure.
+
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{Algorithm Selection}
+\label{subsec:algorithm_selection}
+I selected A\textasteriskcentered{} Search and Greedy Best-First Search because they are both informed algorithms but use the heuristic differently. That difference makes the comparison direct: one algorithm is more careful about path cost, and the other follows the heuristic more aggressively.
+
+A\textasteriskcentered{} Search evaluates each node using
+\begin{equation}
+f(n) = g(n) + h(n),
+\end{equation}
+where \(g(n)\) is the cost from the start to node \(n\), and \(h(n)\) is the estimated cost from node \(n\) to the goal. In this project, \(g(n)\) is the number of moves already taken, and \(h(n)\) is the Manhattan distance to the goal. Since A\textasteriskcentered{} considers both the traveled cost and the estimated remaining cost, it should find shorter paths than a purely greedy strategy.
+
+Greedy Best-First Search evaluates each node using
+\begin{equation}
+f(n) = h(n).
+\end{equation}
+It chooses the next node based only on which cell appears closest to the goal according to the heuristic. This can reduce the number of expanded nodes because the search is strongly directed toward the goal. The weakness is that a route can look good locally but still become longer later. This is a known limitation of greedy heuristic search \cite{russell2022aima}.
+
+\subsection{Heuristic Design}
+\label{subsec:heuristic}
+Both algorithms use \textit{Manhattan distance} as the heuristic function. For a current cell \((r_1,c_1)\) and a goal cell \((r_2,c_2)\), the Manhattan distance is
+\begin{equation}
+h(n) = |r_1-r_2| + |c_1-c_2|.
+\end{equation}
+This estimates the number of horizontal and vertical steps between the two cells when walls are ignored. It matches the maze movement rule because the agent can move only in four directions. Euclidean distance is less appropriate here because it assumes straight-line movement that the agent does not have.
+
+\subsection{Implementation Details}
+\label{subsec:implementation}
+\textbf{Programming language and libraries:} I implemented the project in Python. The \texttt{Maze} class loads maze files, validates the grid, records the walls, and stores the start and goal positions. It also provides a \texttt{neighbors()} method that returns valid neighboring cells in a fixed order: up, right, down, and left.
+
+\textbf{Implementation decisions:} both algorithms use a priority queue based on Python's heap queue tools \cite{python-heapq}. Each frontier entry includes a priority value and a tie-breaking counter. The counter keeps the ordering deterministic when two nodes have the same priority. The A\textasteriskcentered{} algorithm stores the best known cost for each traversed cell and updates that cell if a lower-cost route is found. Greedy Best-First Search marks cells as visited when they are added to the frontier, so each cell is inserted once.
+
+The two algorithms return the same \texttt{SearchResult} structure, which stores the final path, path length, number of expanded nodes, and runtime in milliseconds. The experiment runner saves the metrics to a CSV file, writes the path coordinates to another text file, and uses Matplotlib to generate the solved maze images and comparison charts \cite{matplotlib-docs}.
+
+\subsection{Experimental Setup}
+\label{subsec:experimental_setup}
+The experiment uses four maze instances: \textit{easy}, \textit{medium}, \textit{hard}, and \textit{trap}. The easy, medium, and hard mazes test the algorithms on different layouts. The trap maze is different. It gives Greedy Best-First Search a route that looks attractive to the heuristic at first but leads to a longer final path.
+
+For each maze, I run A\textasteriskcentered{} Search and Greedy Best-First Search once. The maze representation, movement rules, and heuristic function stay the same for both runs. I record whether a path was found, the returned path length, the number of nodes expanded, and runtime in milliseconds. The project is run locally on the command line using \texttt{python main.py}.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Evaluation Metrics}
+\label{subsec:evaluation_metrics}
+The evaluation uses four metrics:
+\begin{itemize}
+    \item \textbf{Path found:} whether the algorithm returned a valid route from start to goal.
+    \item \textbf{Path length:} the number of moves in the returned route; lower is better.
+    \item \textbf{Nodes expanded:} the number of cells removed from the frontier and inspected; lower means less search effort.
+    \item \textbf{Runtime:} execution time in milliseconds. Runtime is included for completeness, but the mazes are small, so the measured times are very low.
+\end{itemize}
+
+\subsection{Results Summary}
+\label{subsec:results_summary}
+Table~\ref{tab:results} gives the results for all four mazes. Every run found a valid path. A\textasteriskcentered{} returned the shorter path in every maze. Greedy Best-First Search expanded fewer nodes each time and also had lower runtimes.
+
+\begin{table*}[htbp]
+\caption{Algorithm Comparison Results}
+\label{tab:results}
+\centering
+\small
+\begin{tabular}{llrrr}
+\toprule
+\textbf{Maze} & \textbf{Algorithm} & \textbf{Path Length} & \textbf{Nodes Expanded} & \textbf{Runtime (ms)} \\
+\midrule
+easy & A\textasteriskcentered{} & 12 & 32 & 0.071 \\
+easy & Greedy Best-First & 18 & 20 & 0.035 \\
+medium & A\textasteriskcentered{} & 24 & 61 & 0.105 \\
+medium & Greedy Best-First & 28 & 33 & 0.050 \\
+hard & A\textasteriskcentered{} & 32 & 108 & 0.183 \\
+hard & Greedy Best-First & 38 & 43 & 0.072 \\
+trap & A\textasteriskcentered{} & 32 & 146 & 0.244 \\
+trap & Greedy Best-First & 54 & 101 & 0.145 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+In the easy maze, A\textasteriskcentered{} found a path of length 12, whereas Greedy Best-First Search found a path of length 18. In the medium maze, the path lengths were 24 and 28. In the hard maze, they were 32 and 38. The largest gap appeared in the trap maze, where A\textasteriskcentered{} found a path of length 32 and Greedy Best-First Search found a path of length 54.
+
+The node expansion results move in the opposite direction. For example, in the hard maze, A\textasteriskcentered{} expanded 108 nodes, whereas Greedy Best-First Search expanded 43. In the trap maze, A\textasteriskcentered{} expanded 146 nodes, whereas Greedy Best-First Search expanded 101 nodes. Greedy Best-First Search used less search effort, but the final paths were worse.
+
+\subsection{Visualizations}
+\label{subsec:visualizations}
+The comparison charts in Fig.~\ref{fig:path_length}, Fig.~\ref{fig:nodes_expanded}, and Fig.~\ref{fig:runtime} follow the same pattern as the table. A\textasteriskcentered{} has lower path length bars. Greedy Best-First Search has lower node expansion and runtime bars. The solved maze figures show the actual routes returned by each algorithm. In Fig.~\ref{fig:trap_solutions}, the longer greedy route is especially visible.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/path_length_comparison.png}
+\caption{Path length comparison across maze instances.}
+\label{fig:path_length}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/nodes_expanded_comparison.png}
+\caption{Nodes expanded comparison across maze instances.}
+\label{fig:nodes_expanded}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/runtime_comparison.png}
+\caption{Runtime comparison across maze instances.}
+\label{fig:runtime}
+\end{figure}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/trap_astar.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{figures/trap_greedy_best_first.png}
+\caption{Solved trap maze for A\textasteriskcentered{} and Greedy Best-First Search.}
+\label{fig:trap_solutions}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/easy_astar.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{figures/easy_greedy_best_first.png}
+\caption{Solved easy maze for A\textasteriskcentered{} and Greedy Best-First Search.}
+\label{fig:easy_solutions}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/medium_astar.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{figures/medium_greedy_best_first.png}
+\caption{Solved medium maze for A\textasteriskcentered{} and Greedy Best-First Search.}
+\label{fig:medium_solutions}
+\end{figure*}
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.48\textwidth]{figures/hard_astar.png}
+\hfill
+\includegraphics[width=0.48\textwidth]{figures/hard_greedy_best_first.png}
+\caption{Solved hard maze for A\textasteriskcentered{} and Greedy Best-First Search.}
+\label{fig:hard_solutions}
+\end{figure*}
+
+\section{Discussion}
+\label{sec:discussion}
+A\textasteriskcentered{} gave the best path quality in these tests. This result was expected because A\textasteriskcentered{} considers both the cost already spent and the estimated remaining distance. It is less likely to chase a cell only because that cell looks close to the goal.
+
+Greedy Best-First Search expanded fewer nodes because it follows the heuristic more aggressively. It does not look far beyond the cell that seems closest to the goal. This made it faster in the experiments, but it also made its paths less reliable.
+
+The \textit{trap maze} is the clearest case. Greedy Best-First Search moved in the direction that seemed closer to the goal based on Manhattan distance. That route was misleading, so the final path became much longer. A\textasteriskcentered{} expanded more nodes, but it avoided this problem because it also tracked how expensive each partial path had already become.
+
+The runtime results need to be treated with a grain of salt. Greedy Best-First Search had lower runtime in all four mazes, but every measured time was less than one millisecond. Since the mazes are all small, the small timing differences can be affected by the conditions of the machine and the measurement noise. For this project, the meaningful metrics are path length and nodes expanded rather than runtime.
+
+The experiment has some limitations. It uses only four hand-made maze designs, which is enough to show the basic difference between the two algorithms but not enough for a strong statistical conclusion. All moves also have the same cost. Real navigation problems may include weighted terrain, uncertain information, dynamic obstacles, or different movement rules. I also tested only one heuristic, so the report does not show how the algorithms behave with other heuristic functions.
+
+The main lesson from the experiment is that fewer expanded nodes do not always mean a better solution. Greedy Best-First Search can look efficient because it searches less, but the resulting path may be worse. A\textasteriskcentered{} does more work, and in these mazes that extra work improved the final route.
+
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+This project implemented and compared A\textasteriskcentered{} Search and Greedy Best-First Search for maze navigation. The maze was formulated as a grid-based search problem with four movement directions and a unit cost for each step. The two algorithms used the same Manhattan distance heuristic and were tested on all four mazes.
+
+Both algorithms solved all the provided mazes. A\textasteriskcentered{} returned the shorter path every time. Greedy Best-First Search always expanded fewer nodes and had a lower runtime. The trap maze showed the strongest difference: Greedy Best-First Search expanded fewer nodes but produced a path that was much longer than the A\textasteriskcentered{} path. Based on these tests, A\textasteriskcentered{} is more suitable when path quality matters, while Greedy Best-First Search may be acceptable when speed or lower search effort matters more than the shortest path.
+
+Future work could use larger mazes, randomly generated maze sets, and repeated trials. The project could also be extended by testing different heuristics, adding weighted terrain, allowing diagonal movement, and comparing these informed search methods with uninformed methods such as breadth-first search and depth-first search.
+
+\appendices
+\section{Code Repository and Reproducibility}
+\label{app:code}
+The source code, maze files, result files, and generated figures are included in the project repository: \url{https://github.com/an4s911/informed-search-maze-comparison}.
+
+To reproduce the experiment, follow the instructions in the \texttt{README.md} file. Install the requirements and run:
+\begin{lstlisting}[caption={Command used to reproduce the experiment.}]
+python -m pip install -r requirements.txt
+python main.py
+\end{lstlisting}
+
+These commands load the mazes from the \texttt{mazes/} directory, run both algorithms, write the \texttt{results/results.csv} and \texttt{results/paths.txt} files, and generate the figures and charts used in this report. Small differences can occur, especially in runtime, because the figures in this report were generated from runs on my computer.
+
+\nocite{russell2022aima,hart1968formal,aima-python,python-heapq,python-docs,matplotlib-docs}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

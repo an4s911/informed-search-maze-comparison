@@ -1,0 +1,1 @@
+"""Maze search comparison package."""
